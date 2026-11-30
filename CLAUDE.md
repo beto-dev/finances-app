@@ -22,7 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Deploy | **Staging** and **Production**: both Coolify, internal-only services, no public domain (called by [Núcleo](https://github.com/beto-dev/nucleo) server-to-server) |
 | CI | GitHub Actions |
 
-> **No standalone frontend.** `apps/web` (the original React app) was retired 2026-11-26 — [Núcleo](https://github.com/beto-dev/nucleo) is the only frontend now, calling this API server-to-server over the internal Docker network. Vercel + Koyeb (the old hosting for `apps/web` + this API) were fully decommissioned the same day — both projects deleted outright (not just paused), and the stale Koyeb/Vercel/Railway redirect URIs removed from the Google OAuth client, leaving only the one Supabase's own login flow uses. The standalone Supabase project (`cittnwuoacvipjyillsr`) is separate and still exists — see the Obsidian vault for that decommission step.
+> **No standalone frontend.** `apps/web` (the original React app) was retired 2026-11-26 — [Núcleo](https://github.com/beto-dev/nucleo) is the only frontend now, calling this API server-to-server over the internal Docker network. Vercel + Koyeb (the old hosting for `apps/web` + this API) were fully decommissioned the same day — both projects deleted outright (not just paused), and the stale Koyeb/Vercel/Railway redirect URIs removed from the Google OAuth client, leaving only the one Supabase's own login flow uses. The standalone Supabase project (`cittnwuoacvipjyillsr`) was also deleted outright the same day (Phase 6C), once its data was confirmed fully migrated — the org now has exactly 2 projects, `finances-app` (production) and `finances-app-staging`.
 
 Architecture: **Clean Architecture** — `domain/` → `application/` → `infrastructure/` → `presentation/`
 
@@ -191,12 +191,12 @@ feature/* ──PR──▶ staging ──auto-deploy──▶ Coolify "staging"
 | API | `finances-app-api` Coolify service, internal network alias `finances-app-api-staging`, no public domain | `finances-app-api` Coolify service, internal network alias `finances-app-api`, no public domain |
 | Database | Supabase project `finances-app-staging` (`yepvgxsctzubhfduadwn`) — separate project since 2026-11-26, created once decommissioning the old standalone Supabase project freed up free-plan quota | Supabase project `finances-app` (`sexqvaebanfvrknsmbmr`, renamed from `finances-app-beta`) — shared with Núcleo |
 
-Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outright 2026-11-26 — not paused, not disconnected, gone. The standalone Supabase project (`cittnwuoacvipjyillsr`) is a separate, still-pending step (deleting it is irreversible, so it's gated behind its own explicit confirmation) — see the Obsidian vault (`Núcleo/Status — migración a Núcleo (VPS).md`) for the cutover log and what's left.
+Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outright 2026-11-26 — not paused, not disconnected, gone. The standalone Supabase project (`cittnwuoacvipjyillsr`) was deleted outright the same day too, once its data was confirmed fully migrated to the shared project — see the Obsidian vault (`Núcleo/Status — migración a Núcleo (VPS).md`) for the full cutover log.
 
 - **`ALLOWED_EMAILS`** controls who can log in — enforced in `supabase_middleware.py` (see Authentication), set separately per Coolify environment
 - **`ENABLE_DEBUG_ENDPOINTS`** and **`DEV_USER_EMAIL`** must NOT be set in production (debug routes return 404 without `ENABLE_DEBUG_ENDPOINTS`)
 - Both Supabase projects are on the free plan — each has its own `pg_cron` keep-alive job (production's added 2026-11-25; staging's added 2026-11-26, different schedule so they don't compete) preventing auto-pause from inactivity
-- **RLS is enabled** on all tables in the production Supabase project (`finances-app`). Staging's project is new (created 2026-11-26) and its RLS status hasn't been audited yet — don't assume parity until it's checked
+- **RLS is enabled** on all tables in both Supabase projects (verified 2026-11-30 via `get_advisors` — staging has exact parity with production, same 11 tables with RLS enabled and no explicit policies)
 - Known cosmetic issue: the `production` Coolify resource for `finances-app-api` had an auto-generated public `*.sslip.io` domain left over from cloning it from staging — removed 2026-11-26 via the Coolify REST API (the web form for clearing a domain didn't persist the change; a known, previously-documented Coolify UI bug)
 
 ---
@@ -213,3 +213,12 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 | `DATABASE_URL` | staging Supabase (Session pooler) | production Supabase (Session pooler) |
 
 `VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` were all removed 2026-11-26 — they only existed for `apps/web` and the legacy login flow, both now deleted.
+
+---
+
+## Pending Follow-ups (as of 2026-11-30)
+
+The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28). What's left, so work can pick up from any machine without re-discovering it:
+
+- **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; no API/MCP tool can remove it — manual step in the Supabase dashboard (Auth → URL Configuration).
+- Unrelated, non-blocking: Núcleo's Chat agent has a known date-parsing bug for explicit month+year queries (`chat_with_data.py`) — see git history for status.
