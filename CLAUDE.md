@@ -196,7 +196,7 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 - **`ALLOWED_EMAILS`** controls who can log in — enforced in `supabase_middleware.py` (see Authentication), set separately per Coolify environment
 - **`ENABLE_DEBUG_ENDPOINTS`** and **`DEV_USER_EMAIL`** must NOT be set in production (debug routes return 404 without `ENABLE_DEBUG_ENDPOINTS`)
 - Both Supabase projects are on the free plan — each has its own `pg_cron` keep-alive job (production's added 2026-11-25; staging's added 2026-11-26, different schedule so they don't compete) preventing auto-pause from inactivity
-- **RLS is enabled** on all tables in the production Supabase project (`finances-app`). Staging's project is new (created 2026-11-26) and its RLS status hasn't been audited yet — don't assume parity until it's checked
+- **RLS is enabled** on all tables in both Supabase projects (verified 2026-11-30 via `get_advisors` — staging has exact parity with production, same 11 tables with RLS enabled and no explicit policies)
 - Known cosmetic issue: the `production` Coolify resource for `finances-app-api` had an auto-generated public `*.sslip.io` domain left over from cloning it from staging — removed 2026-11-26 via the Coolify REST API (the web form for clearing a domain didn't persist the change; a known, previously-documented Coolify UI bug)
 
 ---
@@ -220,7 +220,5 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 
 The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28). What's left, so work can pick up from any machine without re-discovering it:
 
-- **Staging Supabase RLS audit**: `finances-app-staging` (`yepvgxsctzubhfduadwn`) was created 2026-11-26 and its RLS status has never been checked — don't assume it matches production until it's audited.
-- **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; remove when convenient.
-- **Obsidian vault docs**: `VPS/Seguridad.md`, `Núcleo/Mis Beneficios (my-discounts).md`, `Núcleo/Ambientes homologados — staging, beta, prod.md` (→ obsolete stub), and a new `Núcleo/Ambientes — staging y production.md` all still describe the old single shared Supabase project (`finances-app-beta`) instead of the current staging/production split. The `obsidian-mcp` (Cybersyn) server is structurally read-only (it points at a VPS-side Syncthing `receiveonly` mirror, which can't propagate writes back upstream) — these need to be edited directly in the local vault at `~/Documentos/Obsidian Vault/`, not via that MCP server.
-- Unrelated, non-blocking: Núcleo's Chat agent has a known date-parsing bug for explicit month+year queries.
+- **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; no API/MCP tool can remove it — manual step in the Supabase dashboard (Auth → URL Configuration).
+- Unrelated, non-blocking: Núcleo's Chat agent has a known date-parsing bug for explicit month+year queries (`chat_with_data.py`) — see git history for status.
