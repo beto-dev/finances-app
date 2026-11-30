@@ -213,3 +213,14 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 | `DATABASE_URL` | staging Supabase (Session pooler) | production Supabase (Session pooler) |
 
 `VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` were all removed 2026-11-26 — they only existed for `apps/web` and the legacy login flow, both now deleted.
+
+---
+
+## Pending Follow-ups (as of 2026-11-30)
+
+The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28). What's left, so work can pick up from any machine without re-discovering it:
+
+- **Staging Supabase RLS audit**: `finances-app-staging` (`yepvgxsctzubhfduadwn`) was created 2026-11-26 and its RLS status has never been checked — don't assume it matches production until it's audited.
+- **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; remove when convenient.
+- **Obsidian vault docs**: `VPS/Seguridad.md`, `Núcleo/Mis Beneficios (my-discounts).md`, `Núcleo/Ambientes homologados — staging, beta, prod.md` (→ obsolete stub), and a new `Núcleo/Ambientes — staging y production.md` all still describe the old single shared Supabase project (`finances-app-beta`) instead of the current staging/production split. The `obsidian-mcp` (Cybersyn) server is structurally read-only (it points at a VPS-side Syncthing `receiveonly` mirror, which can't propagate writes back upstream) — these need to be edited directly in the local vault at `~/Documentos/Obsidian Vault/`, not via that MCP server.
+- Unrelated, non-blocking: Núcleo's Chat agent has a known date-parsing bug for explicit month+year queries.
