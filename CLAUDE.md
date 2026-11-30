@@ -218,7 +218,9 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 
 ## Pending Follow-ups (as of 2026-11-30)
 
-The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28). What's left, so work can pick up from any machine without re-discovering it:
+The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28), and the two items previously tracked here are resolved:
 
-- **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; no API/MCP tool can remove it — manual step in the Supabase dashboard (Auth → URL Configuration).
-- **Unverified**: whether Coolify's `nucleo-staging` resource actually has its deploy source set to the `staging` branch (not `master`). The `staging` branch and its CI trigger exist and are verified in `beto-dev/nucleo`, but the Coolify-side switch is only recorded in an Obsidian note — no session has confirmed it against Coolify itself (no API access to Coolify from here). Worth a quick look in the Coolify dashboard.
+- The stale `nucleo-staging` redirect URI on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration was removed directly in the dashboard — only `localhost:3000/auth/callback` (dev) and `nucleo.alberto-tejos.cl/auth/callback` (production) remain.
+- Coolify's `nucleo-staging` resource deploy source was confirmed, directly in its deployment logs, to actually be the `staging` branch (not just recorded in a doc).
+
+Nothing else open as of this date.
