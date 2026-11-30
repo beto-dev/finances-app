@@ -221,4 +221,4 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28). What's left, so work can pick up from any machine without re-discovering it:
 
 - **Stale OAuth redirect URI**: the old `nucleo-staging` redirect URI is still registered on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration. Harmless but unused; no API/MCP tool can remove it — manual step in the Supabase dashboard (Auth → URL Configuration).
-- Unrelated, non-blocking: Núcleo's Chat agent has a known date-parsing bug for explicit month+year queries (`chat_with_data.py`) — see git history for status.
+- **Unverified**: whether Coolify's `nucleo-staging` resource actually has its deploy source set to the `staging` branch (not `master`). The `staging` branch and its CI trigger exist and are verified in `beto-dev/nucleo`, but the Coolify-side switch is only recorded in an Obsidian note — no session has confirmed it against Coolify itself (no API access to Coolify from here). Worth a quick look in the Coolify dashboard.
