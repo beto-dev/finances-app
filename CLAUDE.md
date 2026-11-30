@@ -126,7 +126,7 @@ All tasks done: monorepo, backend skeleton, frontend skeleton, database, auth, d
 
 | # | Task | Status |
 |---|---|---|
-| 4.1 | Production deployment | ✅ Done (2026-11-26) — dedicated `production` environment in Coolify for `finances-app-api`, internal-only, deploying from `main` (now reconciled with `staging`, see Deployment section). Data fully migrated to the shared Supabase project. Old Vercel+Koyeb production is redundant, pending decommission. |
+| 4.1 | Production deployment | ✅ Done (2026-11-26) — dedicated `production` environment in Coolify for `finances-app-api`, internal-only, deploying from `main` (now reconciled with `staging`, see Deployment section). Runs against its own Supabase project (`finances-app`). |
 | 4.1b | Staging environment | ✅ Done — migrated from Railway to **Coolify** (internal services, no public domain) on 2026-08-27; Núcleo is the only public frontend, calling this API server-to-server. `VITE_DEV_AUTO_LOGIN` no longer applies (no standalone frontend in staging). |
 | 4.2 | Monitoring | ⏳ Pending — would have caught two Supabase auto-pause outages (2026-10-15, 2026-11-23) sooner |
 | 4.3–4.5 | Mobile (React Native) | ⏳ Pending |
@@ -189,14 +189,14 @@ feature/* ──PR──▶ staging ──auto-deploy──▶ Coolify "staging"
 |-----------|---------|---|
 | Frontend | none — Núcleo (`nucleo-staging.alberto-tejos.cl`) is the only frontend, calls this API server-to-server | none — Núcleo (`nucleo.alberto-tejos.cl`) calls this API server-to-server |
 | API | `finances-app-api` Coolify service, internal network alias `finances-app-api-staging`, no public domain | `finances-app-api` Coolify service, internal network alias `finances-app-api`, no public domain |
-| Database | Supabase shared project `sexqvaebanfvrknsmbmr` (`finances-app-beta`), shared with Núcleo | same shared project `sexqvaebanfvrknsmbmr` |
+| Database | Supabase project `finances-app-staging` (`yepvgxsctzubhfduadwn`) — separate project since 2026-11-26, created once decommissioning the old standalone Supabase project freed up free-plan quota | Supabase project `finances-app` (`sexqvaebanfvrknsmbmr`, renamed from `finances-app-beta`) — shared with Núcleo |
 
 Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outright 2026-11-26 — not paused, not disconnected, gone. The standalone Supabase project (`cittnwuoacvipjyillsr`) is a separate, still-pending step (deleting it is irreversible, so it's gated behind its own explicit confirmation) — see the Obsidian vault (`Núcleo/Status — migración a Núcleo (VPS).md`) for the cutover log and what's left.
 
 - **`ALLOWED_EMAILS`** controls who can log in — enforced in `supabase_middleware.py` (see Authentication), set separately per Coolify environment
 - **`ENABLE_DEBUG_ENDPOINTS`** and **`DEV_USER_EMAIL`** must NOT be set in production (debug routes return 404 without `ENABLE_DEBUG_ENDPOINTS`)
-- The shared Supabase project is on the free plan — a `pg_cron` keep-alive job (added 2026-11-25) prevents it auto-pausing from inactivity
-- **RLS is enabled** on all tables in the shared Supabase project
+- Both Supabase projects are on the free plan — each has its own `pg_cron` keep-alive job (production's added 2026-11-25; staging's added 2026-11-26, different schedule so they don't compete) preventing auto-pause from inactivity
+- **RLS is enabled** on all tables in the production Supabase project (`finances-app`). Staging's project is new (created 2026-11-26) and its RLS status hasn't been audited yet — don't assume parity until it's checked
 - Known cosmetic issue: the `production` Coolify resource for `finances-app-api` had an auto-generated public `*.sslip.io` domain left over from cloning it from staging — removed 2026-11-26 via the Coolify REST API (the web form for clearing a domain didn't persist the change; a known, previously-documented Coolify UI bug)
 
 ---
@@ -206,10 +206,10 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 | Variable | Staging (Coolify) | Production (Coolify) |
 |---|---|---|
 | `APP_ANTHROPIC_API_KEY` | ✅ | ✅ same value |
-| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY` | shared project (`sexqvaebanfvrknsmbmr`) | shared project (`sexqvaebanfvrknsmbmr`) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY` | staging project (`yepvgxsctzubhfduadwn`) | production project (`sexqvaebanfvrknsmbmr`) |
 | `JWT_SECRET` | ✅ (legacy HS256 fallback, only reachable via `/api/debug/dev-login`) | ✅ same value |
 | `ALLOWED_EMAILS` | staging list | production list — must cover every real Núcleo user, now actually enforced (see Authentication) |
 | `ENABLE_DEBUG_ENDPOINTS`, `DEV_USER_EMAIL` | set (dev convenience) | unset |
-| `DATABASE_URL` | shared Supabase (Session pooler) | shared Supabase (Session pooler) |
+| `DATABASE_URL` | staging Supabase (Session pooler) | production Supabase (Session pooler) |
 
 `VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` were all removed 2026-11-26 — they only existed for `apps/web` and the legacy login flow, both now deleted.
