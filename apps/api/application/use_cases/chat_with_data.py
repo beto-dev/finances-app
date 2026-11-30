@@ -7,6 +7,7 @@ from uuid import UUID
 
 from application.services.financial_summary_service import FinancialSummaryService
 from domain.entities.category import Category
+from domain.entities.charge import Charge
 from domain.repositories.category_repository import CategoryRepository
 from domain.repositories.charge_repository import ChargeRepository
 from domain.repositories.user_repository import UserRepository
@@ -162,12 +163,27 @@ class ChatWithDataUseCase:
         if name == "get_monthly_summary":
             return await self._monthly_summary(inputs, user_id, cat_by_id)
         if name == "get_charges":
-            return await self._get_charges(inputs, user_id, cat_by_id, categories)
+            return await self._get_charges(inputs, user_id, family_id, cat_by_id, categories)
         if name == "get_category_breakdown":
-            return await self._category_breakdown(inputs, user_id, cat_by_id)
+            return await self._category_breakdown(inputs, user_id, family_id, cat_by_id)
         if name == "get_trend":
-            return await self._trend(inputs, user_id)
+            return await self._trend(inputs, user_id, family_id)
         return {"error": f"Herramienta desconocida: {name}"}
+
+    async def _personal_and_family_charges(
+        self, user_id: UUID, family_id: UUID | None, month: int | None, year: int | None
+    ) -> list[Charge]:
+        # Mirrors list_charges / FinancialSummaryService.monthly_summary: get_personal only
+        # returns statements with no family_id, so a real family member's own charges
+        # (family-scoped, as they all are once a family exists) need the get_by_family half
+        # too, or this silently returns nothing.
+        personal = await self._charges.get_personal(user_id, month, year)
+        family_charges = (
+            await self._charges.get_by_family(family_id, month, year, uploaded_by_filter=user_id)
+            if family_id
+            else []
+        )
+        return personal + family_charges
 
     async def _monthly_summary(
         self, inputs: dict[str, Any], user_id: UUID, cat_by_id: dict[UUID, str]
@@ -180,6 +196,7 @@ class ChatWithDataUseCase:
         self,
         inputs: dict[str, Any],
         user_id: UUID,
+        family_id: UUID | None,
         cat_by_id: dict[UUID, str],
         categories: list[Category],
     ) -> list[dict[str, Any]]:
@@ -188,7 +205,7 @@ class ChatWithDataUseCase:
         category_filter: str | None = str(inputs["category_name"]).lower() if "category_name" in inputs else None
         limit: int = min(int(inputs.get("limit", 20)), _MAX_CHARGES_LIMIT)
 
-        charges = await self._charges.get_personal(user_id, month, year)
+        charges = await self._personal_and_family_charges(user_id, family_id, month, year)
 
         if category_filter:
             matching_ids = {c.id for c in categories if category_filter in c.name.lower()}
@@ -207,11 +224,11 @@ class ChatWithDataUseCase:
         ]
 
     async def _category_breakdown(
-        self, inputs: dict[str, Any], user_id: UUID, cat_by_id: dict[UUID, str]
+        self, inputs: dict[str, Any], user_id: UUID, family_id: UUID | None, cat_by_id: dict[UUID, str]
     ) -> list[dict[str, Any]]:
         month: int | None = int(inputs["month"]) if "month" in inputs else None
         year: int | None = int(inputs["year"]) if "year" in inputs else None
-        charges = await self._charges.get_personal(user_id, month, year)
+        charges = await self._personal_and_family_charges(user_id, family_id, month, year)
 
         expense_by_cat: dict[str, Decimal] = defaultdict(Decimal)
         income_by_cat: dict[str, Decimal] = defaultdict(Decimal)
@@ -234,9 +251,9 @@ class ChatWithDataUseCase:
         ]
         return sorted(results, key=lambda x: x["expenses"], reverse=True)
 
-    async def _trend(self, inputs: dict[str, Any], user_id: UUID) -> list[dict[str, Any]]:
+    async def _trend(self, inputs: dict[str, Any], user_id: UUID, family_id: UUID | None) -> list[dict[str, Any]]:
         months_back: int = min(int(inputs.get("months_back", 6)), _MAX_MONTHS_BACK)
-        all_charges = await self._charges.get_personal(user_id, None, None)
+        all_charges = await self._personal_and_family_charges(user_id, family_id, None, None)
 
         today = date.today()
         target_months: set[tuple[int, int]] = set()

@@ -6,9 +6,13 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from application.use_cases.chat_with_data import _MAX_CHARGES_LIMIT, _MAX_MONTHS_BACK, ChatWithDataUseCase
+from domain.entities.charge import Charge
+from domain.repositories.charge_repository import ChargeRepository
 from tests.conftest import (
+    TEST_FAMILY_ID,
     TEST_USER_ID,
     MockCategoryRepo,
     MockChargeRepo,
@@ -17,6 +21,69 @@ from tests.conftest import (
     make_charge,
     make_user,
 )
+
+
+class _SplitChargeRepo(ChargeRepository):
+    """Returns different charges for get_personal vs get_by_family, so tests can tell
+    whether a tool handler is combining both (real family members are always
+    family-scoped, so get_personal alone returns nothing for them)."""
+
+    def __init__(self, personal: list[Charge], family: list[Charge]) -> None:
+        self._personal = personal
+        self._family = family
+
+    async def get_personal(self, user_id: UUID, month: int | None = None, year: int | None = None) -> list[Charge]:
+        return self._personal
+
+    async def get_by_family(
+        self, family_id: UUID, month: int | None, year: int | None, uploaded_by_filter: UUID | None = None
+    ) -> list[Charge]:
+        return self._family
+
+    async def get_by_id(self, charge_id: UUID) -> Charge | None:
+        raise NotImplementedError
+
+    async def get_by_statement(self, statement_id: UUID) -> list[Charge]:
+        raise NotImplementedError
+
+    async def get_confirmed_by_family(self, family_id: UUID, month: int | None, year: int | None) -> list[Charge]:
+        raise NotImplementedError
+
+    async def bulk_create(self, statement_id, charges):
+        raise NotImplementedError
+
+    async def update_category(self, charge_id, category_id):
+        raise NotImplementedError
+
+    async def update_cuota_numero(self, charge_id, cuota_numero):
+        raise NotImplementedError
+
+    async def bulk_confirm(self, charge_ids):
+        raise NotImplementedError
+
+    async def bulk_unshare(self, charge_ids):
+        raise NotImplementedError
+
+    async def bulk_update_categories(self, charges):
+        raise NotImplementedError
+
+    async def delete_by_statement(self, statement_id):
+        raise NotImplementedError
+
+    async def delete(self, charge_id):
+        raise NotImplementedError
+
+    async def count_similar(self, uploaded_by, pattern, exclude_id, exclude_category_id):
+        raise NotImplementedError
+
+    async def apply_category_by_pattern(self, uploaded_by, pattern, category_id, exclude_id):
+        raise NotImplementedError
+
+    async def count_similar_unshared(self, uploaded_by, pattern, exclude_id):
+        raise NotImplementedError
+
+    async def bulk_share_by_pattern(self, uploaded_by, pattern, exclude_id):
+        raise NotImplementedError
 
 
 @dataclass
@@ -160,7 +227,7 @@ class TestChatWithDataUseCase:
             MockChargeRepo(charges), MockCategoryRepo(), MockUserRepo(make_user()), _FakeAnthropicClient([])
         )
 
-        result = await uc._get_charges({"limit": _MAX_CHARGES_LIMIT + 500}, TEST_USER_ID, {}, [])
+        result = await uc._get_charges({"limit": _MAX_CHARGES_LIMIT + 500}, TEST_USER_ID, None, {}, [])
 
         assert len(result) == _MAX_CHARGES_LIMIT
 
@@ -169,6 +236,51 @@ class TestChatWithDataUseCase:
             MockChargeRepo(), MockCategoryRepo(), MockUserRepo(make_user()), _FakeAnthropicClient([])
         )
 
-        result = await uc._trend({"months_back": _MAX_MONTHS_BACK + 500}, TEST_USER_ID)
+        result = await uc._trend({"months_back": _MAX_MONTHS_BACK + 500}, TEST_USER_ID, None)
 
         assert len(result) == _MAX_MONTHS_BACK
+
+    async def test_get_charges_includes_family_scoped_charges(self) -> None:
+        """Reproduces the 'septiembre 2026 → no encontré registros' bug: a real family
+        member's charges all live under get_by_family (get_personal alone is always
+        empty for them), so get_charges must combine both or it silently finds nothing."""
+        cat = make_category(name="Comida")
+        family_charge = make_charge(
+            description="Supermercado", amount=Decimal("12000"), category_id=cat.id, charge_date=date(2026, 9, 10)
+        )
+        repo = _SplitChargeRepo(personal=[], family=[family_charge])
+        uc = ChatWithDataUseCase(
+            repo, MockCategoryRepo([cat]), MockUserRepo(make_user(family_id=TEST_FAMILY_ID)), _FakeAnthropicClient([])
+        )
+
+        result = await uc._get_charges(
+            {"month": 9, "year": 2026}, TEST_USER_ID, TEST_FAMILY_ID, {cat.id: cat.name}, [cat]
+        )
+
+        assert len(result) == 1
+        assert result[0]["description"] == "Supermercado"
+
+    async def test_category_breakdown_includes_family_scoped_charges(self) -> None:
+        cat = make_category(name="Comida")
+        family_charge = make_charge(amount=Decimal("8000"), category_id=cat.id, charge_date=date(2026, 9, 10))
+        repo = _SplitChargeRepo(personal=[], family=[family_charge])
+        uc = ChatWithDataUseCase(
+            repo, MockCategoryRepo([cat]), MockUserRepo(make_user(family_id=TEST_FAMILY_ID)), _FakeAnthropicClient([])
+        )
+
+        result = await uc._category_breakdown(
+            {"month": 9, "year": 2026}, TEST_USER_ID, TEST_FAMILY_ID, {cat.id: cat.name}
+        )
+
+        assert result == [{"category": "Comida", "expenses": 8000.0, "income": 0.0}]
+
+    async def test_trend_includes_family_scoped_charges(self) -> None:
+        family_charge = make_charge(amount=Decimal("5000"), charge_date=date.today())
+        repo = _SplitChargeRepo(personal=[], family=[family_charge])
+        uc = ChatWithDataUseCase(
+            repo, MockCategoryRepo(), MockUserRepo(make_user(family_id=TEST_FAMILY_ID)), _FakeAnthropicClient([])
+        )
+
+        result = await uc._trend({"months_back": 1}, TEST_USER_ID, TEST_FAMILY_ID)
+
+        assert result[0]["expenses"] == 5000.0
