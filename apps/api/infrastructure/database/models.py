@@ -198,4 +198,6 @@ class CreditModel(Base):
     cuota_numero: Mapped[int] = mapped_column(nullable=False, default=1)
     cuota_total: Mapped[int] = mapped_column(nullable=False)
     saldo_insoluto: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Baseline date for cuota_numero/saldo_insoluto: payments dated after it advance the credit
+    cuota_numero_as_of: Mapped[date_type] = mapped_column(Date, nullable=False, server_default=func.current_date())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

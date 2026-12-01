@@ -80,7 +80,7 @@ apps/
 - **is_shared**: Whether a charge is visible to the whole family in the family view. Manual charges default to `is_shared=False`.
 - **Category**: AI-suggested or user-confirmed label. System categories include both expense categories (Alimentación, Transporte, etc.) and income categories (Remuneración, Abono, Transferencia recibida, Devolución / Reembolso — added in migration 0008).
 - **CategoryRule**: Persisted description→category mapping per family (auto-apply on future uploads). Pattern is extracted by stripping trailing noise tokens (IDs, numbers, codes) from the description — e.g. "UBER TRIP A1B2C" → "UBER TRIP". Matching uses PostgreSQL `ILIKE`.
-- **Credit (Crédito Bancario)**: A bank loan or credit being tracked manually. Fields: description, bank, cuota_monto, cuota_numero, cuota_total. Visible on the dashboard with progress and amount already paid.
+- **Credit (Crédito Bancario)**: A bank loan or credit being tracked manually. Fields: description, bank, cuota_monto, cuota_numero, cuota_total. Visible on the dashboard with progress and amount already paid. `cuota_numero`/`saldo_insoluto` advance automatically: the stored values are a baseline as of `cuota_numero_as_of` (migration 0022), and `GET /api/credits` adds every charge in the user's statements for exactly `cuota_monto` with "cuota" in its description dated after it (counted once per date, so re-uploads don't double-count). A manual edit to `cuota_numero` resets the baseline to today.
 
 ---
 
@@ -212,7 +212,7 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 | `ENABLE_DEBUG_ENDPOINTS`, `DEV_USER_EMAIL` | set (dev convenience) | unset |
 | `DATABASE_URL` | staging Supabase (Session pooler) | production Supabase (Session pooler) |
 
-`VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` were all removed 2026-11-26 — they only existed for `apps/web` and the legacy login flow, both now deleted.
+`VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` are no longer read by any code (removed from `apps/web` and the legacy login flow 2026-11-26) — but as of 2026-11-30, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_LOGIN_REDIRECT_URI`/`GOOGLE_REDIRECT_URI`/`FRONTEND_URL` are still present (unused, harmless) in the `finances-app-api` production Coolify environment variables — never actually deleted there, just orphaned. Low-priority cleanup.
 
 ---
 
@@ -223,4 +223,11 @@ The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28), 
 - The stale `nucleo-staging` redirect URI on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration was removed directly in the dashboard — only `localhost:3000/auth/callback` (dev) and `nucleo.alberto-tejos.cl/auth/callback` (production) remain.
 - Coolify's `nucleo-staging` resource deploy source was confirmed, directly in its deployment logs, to actually be the `staging` branch (not just recorded in a doc).
 
-Nothing else open as of this date.
+**New findings from a readiness check done 2026-11-30** (verified directly against Supabase, Coolify, and `git log`, in response to "is it OK to upload statements in staging and production of Núcleo"):
+
+- **Both Supabase projects are `ACTIVE_HEALTHY`** with full schema parity (RLS enabled on all 11 tables, no explicit policies — intentional, not a gap). Production has real data (68 statements, 3098 charges); staging is empty as designed.
+- **Coolify production is fully current**: `finances-app-api` and `nucleo` are both deployed at the exact tip of `main`/`master`. Uploading statements in production is safe.
+- ~~**Coolify staging is functionally safe but code-stale**~~ — **Resolved the same day (2026-11-30).** `staging` had drifted to `8266b81`, 9 commits behind `main` (missing PR #26's `ALLOWED_EMAILS` gate and PR #30's chat-agent fix). Since `staging` was a direct ancestor of `main` (pure fast-forward, no conflicts possible), it was updated with `git push origin origin/main:refs/heads/staging` — `staging` now points at `4d74088`, identical to `main`. CI green on `staging` after the push.
+- **Orphaned Coolify resource `finances-app-front`** was found in the `staging` environment: an application resource still `Running`, resolving to `/apps/web/Dockerfile.prod` — dead since `apps/web` was deleted 2026-11-26. No public domain, so harmless either way. **Deleted 2026-11-30** (user completed Coolify's final password-confirmation step) — `staging` is back to its correct 2 resources (`finances-app-api`, `nucleo-staging`).
+
+Everything above is resolved. The only remaining low-priority item is the leftover unused Google OAuth env vars noted earlier in this file — not urgent, doesn't affect anything functionally.
