@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -5,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from domain.entities.credit import Credit
-from infrastructure.database.models import CreditModel
+from infrastructure.database.models import ChargeModel, CreditModel, StatementModel
 
 
 def _to_entity(m: CreditModel) -> Credit:
@@ -18,6 +19,7 @@ def _to_entity(m: CreditModel) -> Credit:
         cuota_numero=m.cuota_numero,
         cuota_total=m.cuota_total,
         saldo_insoluto=m.saldo_insoluto,
+        cuota_numero_as_of=m.cuota_numero_as_of,
         created_at=m.created_at,
     )
 
@@ -76,6 +78,7 @@ class SQLCreditRepository:
         cuota_numero: int,
         cuota_total: int,
         saldo_insoluto: Decimal | None = None,
+        cuota_numero_as_of: date | None = None,
     ) -> Credit:
         result = await self._session.execute(
             select(CreditModel).where(CreditModel.id == credit_id)
@@ -87,9 +90,25 @@ class SQLCreditRepository:
         m.cuota_numero = cuota_numero
         m.cuota_total = cuota_total
         m.saldo_insoluto = saldo_insoluto
+        if cuota_numero_as_of is not None:
+            m.cuota_numero_as_of = cuota_numero_as_of
         await self._session.commit()
         await self._session.refresh(m)
         return _to_entity(m)
+
+    async def get_payment_dates(self, user_id: UUID, cuota_monto: int) -> list[date]:
+        """Dates of the installment payments for a credit in the user's statements:
+        charges for exactly the installment amount whose description mentions "cuota"
+        (e.g. "Pago Cuota Crédito Consumo N° ...")."""
+        result = await self._session.execute(
+            select(ChargeModel.date)
+            .join(StatementModel, ChargeModel.statement_id == StatementModel.id)
+            .where(StatementModel.uploaded_by == user_id)
+            .where(ChargeModel.amount == cuota_monto)
+            .where(ChargeModel.description.ilike("%cuota%"))
+            .distinct()
+        )
+        return list(result.scalars().all())
 
     async def delete(self, credit_id: UUID) -> None:
         from sqlalchemy import delete

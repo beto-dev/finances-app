@@ -36,6 +36,9 @@ class CreditResponse(BaseModel):
     # amortization back-solve — null when saldo_insoluto hasn't been entered.
     monthly_interest: int | None
     monthly_capital: int | None
+    # cuota_numero / saldo_insoluto above already include these: installment payments
+    # found in uploaded statements since the last manual edit
+    cuotas_detectadas: int
     created_at: datetime
 
     model_config = {"from_attributes": True}
