@@ -268,3 +268,41 @@ class TestGoogleAvatarSync:
             await get_current_user_id(_credentials(), db=FAKE_DB)
 
         mock_repo.update_google_avatar.assert_not_called()
+
+
+# ── Clock-skew tolerance ────────────────────────────────────────────────────────
+class TestClockSkewLeeway:
+    def _es256_token(self, iat_offset: int):
+        import time
+        from types import SimpleNamespace
+
+        import jwt as pyjwt
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        key = ec.generate_private_key(ec.SECP256R1())
+        now = int(time.time())
+        token = pyjwt.encode(
+            {
+                "sub": str(SUPABASE_UID),
+                "aud": "authenticated",
+                "iss": f"{supabase_middleware.SUPABASE_URL}/auth/v1",
+                "iat": now + iat_offset,
+                "exp": now + 3600,
+            },
+            key,
+            algorithm="ES256",
+        )
+        jwk_client = SimpleNamespace(get_signing_key_from_jwt=lambda _t: SimpleNamespace(key=key.public_key()))
+        return token, jwk_client
+
+    def test_accepts_token_issued_slightly_in_the_future(self):
+        # Supabase's clock ahead of ours by ~20s: the token's iat looks like it's in the future.
+        token, jwk_client = self._es256_token(iat_offset=20)
+        with patch.object(supabase_middleware, "_jwk_client", jwk_client):
+            payload = supabase_middleware._decode_supabase_jwt(token)
+        assert payload["sub"] == str(SUPABASE_UID)
+
+    def test_still_rejects_token_far_in_the_future(self):
+        token, jwk_client = self._es256_token(iat_offset=600)
+        with patch.object(supabase_middleware, "_jwk_client", jwk_client), pytest.raises(PyJWTError):
+            supabase_middleware._decode_supabase_jwt(token)

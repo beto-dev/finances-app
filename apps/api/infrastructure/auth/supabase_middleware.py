@@ -30,6 +30,12 @@ _jwk_client: PyJWKClient | None = (
 )
 
 
+# Clock-skew tolerance for iat/exp/nbf. Supabase stamps iat with its own clock, so a server clock
+# running a few seconds behind would otherwise reject every freshly refreshed token as "not yet
+# valid" until it catches up (seen in production: VPS ~19s behind → intermittent 401s each hour).
+JWT_LEEWAY_SECONDS = 60
+
+
 def _decode_supabase_jwt(token: str) -> dict:
     if _jwk_client is None:
         raise JWTError("SUPABASE_URL not configured")
@@ -40,6 +46,7 @@ def _decode_supabase_jwt(token: str) -> dict:
         algorithms=["ES256"],
         audience="authenticated",
         issuer=f"{SUPABASE_URL}/auth/v1",
+        leeway=JWT_LEEWAY_SECONDS,
     )
 
 
