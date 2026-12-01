@@ -253,6 +253,18 @@ class MockUserRepo(UserRepository):
     async def update_name(self, user_id: UUID, full_name: str | None) -> User:
         return self._user
 
+    async def update_profile(
+        self, user_id: UUID, full_name: str | None, avatar_kind: str | None, avatar_emoji: str | None
+    ) -> User:
+        self._user.full_name = full_name
+        self._user.avatar_kind = avatar_kind
+        self._user.avatar_emoji = avatar_emoji
+        return self._user
+
+    async def update_google_avatar(self, user_id: UUID, google_avatar_url: str | None) -> User:
+        self._user.google_avatar_url = google_avatar_url
+        return self._user
+
 
 # ── HTTP client fixture ────────────────────────────────────────────────────────
 @pytest.fixture

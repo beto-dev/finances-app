@@ -49,7 +49,7 @@ apps/
 | Route | File | Description |
 |---|---|---|
 | `/api/health` | health.py | Health check |
-| `/api/auth/me` | auth.py | Current user's id/email/full_name — the only surviving route in this file; called by Núcleo's Familia pages. `register`/`login`/`google`/`google/callback` were deleted 2026-11-26 along with `apps/web` (the only thing that used them) |
+| `/api/auth/me` | auth.py | `GET`: current user's profile (id/email/full_name + avatar: `avatar_kind` emoji/google/null, `avatar_emoji`, `avatar_url`, `google_avatar_url`); `PATCH`: update display name + avatar (migration 0023; the Google photo URL is synced from the Supabase JWT's `user_metadata` in `supabase_middleware.py`). The only surviving route in this file; called by Núcleo's Familia pages. Family member responses carry the same name/avatar fields. `register`/`login`/`google`/`google/callback` were deleted 2026-11-26 along with `apps/web` (the only thing that used them) |
 | `/api/charges/*` | charges.py | Charges CRUD, bulk confirm/unshare, categories |
 | `/api/statements/*` | statements.py | Upload + parse bank statements |
 | `/api/families/*` | families.py | Family management |
