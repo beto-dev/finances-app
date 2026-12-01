@@ -212,7 +212,7 @@ Vercel (old `apps/web` hosting) and Koyeb (old API hosting) were deleted outrigh
 | `ENABLE_DEBUG_ENDPOINTS`, `DEV_USER_EMAIL` | set (dev convenience) | unset |
 | `DATABASE_URL` | staging Supabase (Session pooler) | production Supabase (Session pooler) |
 
-`VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` were all removed 2026-11-26 — they only existed for `apps/web` and the legacy login flow, both now deleted.
+`VITE_API_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_LOGIN_REDIRECT_URI`, `FRONTEND_URL`, `BACKEND_URL` are no longer read by any code (removed from `apps/web` and the legacy login flow 2026-11-26) — but as of 2026-11-30, `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`/`GOOGLE_LOGIN_REDIRECT_URI`/`GOOGLE_REDIRECT_URI`/`FRONTEND_URL` are still present (unused, harmless) in the `finances-app-api` production Coolify environment variables — never actually deleted there, just orphaned. Low-priority cleanup.
 
 ---
 
@@ -223,4 +223,14 @@ The Vercel/Koyeb deprecation goal is fully done on `main` (PRs #25–#27, #28), 
 - The stale `nucleo-staging` redirect URI on the production Supabase project (`sexqvaebanfvrknsmbmr`)'s Auth → URL Configuration was removed directly in the dashboard — only `localhost:3000/auth/callback` (dev) and `nucleo.alberto-tejos.cl/auth/callback` (production) remain.
 - Coolify's `nucleo-staging` resource deploy source was confirmed, directly in its deployment logs, to actually be the `staging` branch (not just recorded in a doc).
 
-Nothing else open as of this date.
+**New findings from a readiness check done 2026-11-30** (verified directly against Supabase, Coolify, and `git log`, in response to "is it OK to upload statements in staging and production of Núcleo"):
+
+- **Both Supabase projects are `ACTIVE_HEALTHY`** with full schema parity (RLS enabled on all 11 tables, no explicit policies — intentional, not a gap). Production has real data (68 statements, 3098 charges); staging is empty as designed.
+- **Coolify production is fully current**: `finances-app-api` and `nucleo` are both deployed at the exact tip of `main`/`master`. Uploading statements in production is safe.
+- **Coolify staging is functionally safe but code-stale**: `finances-app-api` (staging) is deployed at `8266b81`, **9 commits behind `main`** — missing PR #26 (apps/web + own-login retirement, which also added the `ALLOWED_EMAILS` enforcement for the Supabase-JWT path) and PR #30 (chat agent family-scoped-charges fix). The statement upload/parse code path itself (`statements.py`, `upload_statement.py`, `parse_statement.py`) is byte-identical between `staging` and `main`, so **uploading cartolas in staging is unaffected**. Two real consequences of the drift, not yet acted on:
+  - Staging's API currently has **no `ALLOWED_EMAILS` gate** on the Supabase-JWT login path — any authenticated Supabase user can reach it, not just family members.
+  - Staging still has the known chat-agent bug (dropped family-scoped charges in `_get_charges`/`_category_breakdown`/`_trend`) — testing Chat after an upload in staging will reproduce it.
+  - **Action when convenient**: open a PR merging `main` → `staging` (or cherry-pick #26 + #30) to close this gap. Not urgent — nothing here blocks statement uploads.
+- **Orphaned Coolify resource `finances-app-front`** found in the `staging` environment: an application resource still `Running`, resolving to `/apps/web/Dockerfile.prod` — dead since `apps/web` was deleted 2026-11-26. No public domain, so harmless, but it's leftover infra nobody cleaned up. Deletion was started 2026-11-30 (confirmed via the typed resource-name step) but Coolify's final step requires the account password, which must be entered by the user directly in the dashboard — **check whether this resource still exists before assuming it's gone.**
+
+Nothing else open as of this date beyond the two items above.
