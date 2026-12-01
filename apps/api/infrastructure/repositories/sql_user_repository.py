@@ -18,6 +18,9 @@ def _to_entity(m: UserModel) -> User:
         hashed_password=m.hashed_password,
         full_name=m.full_name,
         supabase_user_id=m.supabase_user_id,
+        avatar_kind=m.avatar_kind,
+        avatar_emoji=m.avatar_emoji,
+        google_avatar_url=m.google_avatar_url,
     )
 
 
@@ -76,6 +79,26 @@ class SQLUserRepository(UserRepository):
         result = await self._session.execute(select(UserModel).where(UserModel.id == user_id))
         m = result.scalar_one()
         m.full_name = full_name
+        await self._session.commit()
+        await self._session.refresh(m)
+        return _to_entity(m)
+
+    async def update_profile(
+        self, user_id: UUID, full_name: str | None, avatar_kind: str | None, avatar_emoji: str | None
+    ) -> User:
+        result = await self._session.execute(select(UserModel).where(UserModel.id == user_id))
+        m = result.scalar_one()
+        m.full_name = full_name
+        m.avatar_kind = avatar_kind
+        m.avatar_emoji = avatar_emoji
+        await self._session.commit()
+        await self._session.refresh(m)
+        return _to_entity(m)
+
+    async def update_google_avatar(self, user_id: UUID, google_avatar_url: str | None) -> User:
+        result = await self._session.execute(select(UserModel).where(UserModel.id == user_id))
+        m = result.scalar_one()
+        m.google_avatar_url = google_avatar_url
         await self._session.commit()
         await self._session.refresh(m)
         return _to_entity(m)

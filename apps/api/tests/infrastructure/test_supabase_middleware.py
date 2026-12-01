@@ -226,3 +226,45 @@ class TestCreateAccessToken:
         payload = supabase_middleware._decode_legacy_jwt(token)
 
         assert UUID(payload["sub"]) == user_id
+
+
+# ── Google photo sync ───────────────────────────────────────────────────────────
+class TestGoogleAvatarSync:
+    async def test_stores_new_google_photo(self):
+        existing = make_user()
+        payload = {
+            "sub": str(SUPABASE_UID),
+            "email": existing.email,
+            "user_metadata": {"avatar_url": "https://lh3.googleusercontent.com/a/new"},
+        }
+        with (
+            patch.object(supabase_middleware, "_decode_supabase_jwt", return_value=payload),
+            _patch_repo() as mock_repo_cls,
+        ):
+            mock_repo = mock_repo_cls.return_value
+            mock_repo.get_by_supabase_user_id = AsyncMock(return_value=existing)
+            mock_repo.update_google_avatar = AsyncMock()
+
+            await get_current_user_id(_credentials(), db=FAKE_DB)
+
+        mock_repo.update_google_avatar.assert_awaited_once_with(existing.id, "https://lh3.googleusercontent.com/a/new")
+
+    async def test_skips_write_when_photo_unchanged(self):
+        existing = make_user()
+        existing.google_avatar_url = "https://lh3.googleusercontent.com/a/same"
+        payload = {
+            "sub": str(SUPABASE_UID),
+            "email": existing.email,
+            "user_metadata": {"avatar_url": existing.google_avatar_url},
+        }
+        with (
+            patch.object(supabase_middleware, "_decode_supabase_jwt", return_value=payload),
+            _patch_repo() as mock_repo_cls,
+        ):
+            mock_repo = mock_repo_cls.return_value
+            mock_repo.get_by_supabase_user_id = AsyncMock(return_value=existing)
+            mock_repo.update_google_avatar = AsyncMock()
+
+            await get_current_user_id(_credentials(), db=FAKE_DB)
+
+        mock_repo.update_google_avatar.assert_not_called()
