@@ -23,6 +23,10 @@ class FamilyMemberResponse(BaseModel):
     role: str
     is_active: bool
     joined_at: datetime
+    full_name: str | None = None
+    avatar_kind: str | None = None
+    avatar_emoji: str | None = None
+    avatar_url: str | None = None
 
     model_config = {"from_attributes": True}
 

@@ -31,6 +31,9 @@ class UserModel(Base):
     hashed_password: Mapped[str | None] = mapped_column(String(255))
     full_name: Mapped[str | None] = mapped_column(String(255))
     supabase_user_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), unique=True)
+    avatar_kind: Mapped[str | None] = mapped_column(String(10))
+    avatar_emoji: Mapped[str | None] = mapped_column(String(32))
+    google_avatar_url: Mapped[str | None] = mapped_column(Text)
     family_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -198,4 +201,6 @@ class CreditModel(Base):
     cuota_numero: Mapped[int] = mapped_column(nullable=False, default=1)
     cuota_total: Mapped[int] = mapped_column(nullable=False)
     saldo_insoluto: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    # Baseline date for cuota_numero/saldo_insoluto: payments dated after it advance the credit
+    cuota_numero_as_of: Mapped[date_type] = mapped_column(Date, nullable=False, server_default=func.current_date())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

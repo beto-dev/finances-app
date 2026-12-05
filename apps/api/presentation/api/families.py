@@ -6,7 +6,9 @@ from pydantic import BaseModel
 from sqlalchemy import delete as sql_delete
 from sqlalchemy import select
 
+from application.services.profile_service import avatar_url
 from application.use_cases.manage_family import ManageFamilyUseCase
+from domain.entities.user import User
 from infrastructure.database.models import FamilyContributionModel, StatementModel, UserModel
 from infrastructure.repositories.sql_family_repository import SQLFamilyRepository
 from infrastructure.repositories.sql_user_repository import SQLUserRepository
@@ -29,6 +31,18 @@ class ContributionsResponse(BaseModel):
     total: Decimal
 
 router = APIRouter(prefix="/api/families", tags=["families"])
+
+
+def _profile_fields(user: User | None) -> dict:
+    if user is None:
+        return {"email": ""}
+    return {
+        "email": user.email,
+        "full_name": user.full_name,
+        "avatar_kind": user.avatar_kind,
+        "avatar_emoji": user.avatar_emoji,
+        "avatar_url": avatar_url(user),
+    }
 
 
 async def _assert_admin(current_user_id: UUID, user_repo: SQLUserRepository, family_repo: SQLFamilyRepository):
@@ -119,7 +133,7 @@ async def get_family_members(
         member_user = await user_repo.get_by_id(m.user_id)
         result.append(FamilyMemberResponse(
             user_id=m.user_id,
-            email=member_user.email if member_user else "",
+            **_profile_fields(member_user),
             role=m.role,
             is_active=m.is_active,
             joined_at=m.joined_at,
@@ -168,7 +182,7 @@ async def toggle_member_active(
     target_user = await user_repo.get_by_id(user_id)
     return FamilyMemberResponse(
         user_id=member.user_id,
-        email=target_user.email if target_user else "",
+        **_profile_fields(target_user),
         role=member.role,
         is_active=member.is_active,
         joined_at=member.joined_at,
@@ -201,7 +215,7 @@ async def set_member_role(
     target_user = await user_repo.get_by_id(user_id)
     return FamilyMemberResponse(
         user_id=member.user_id,
-        email=target_user.email if target_user else "",
+        **_profile_fields(target_user),
         role=member.role,
         is_active=member.is_active,
         joined_at=member.joined_at,

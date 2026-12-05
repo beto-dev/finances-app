@@ -89,6 +89,14 @@ class MockUserRepo(UserRepository):
     async def update_name(self, user_id: uuid.UUID, full_name: str | None) -> User:
         return next(u for u in self._users if u.id == user_id)
 
+    async def update_profile(
+        self, user_id: uuid.UUID, full_name: str | None, avatar_kind: str | None, avatar_emoji: str | None
+    ) -> User:
+        return next(u for u in self._users if u.id == user_id)
+
+    async def update_google_avatar(self, user_id: uuid.UUID, google_avatar_url: str | None) -> User:
+        return next(u for u in self._users if u.id == user_id)
+
 
 # ── create_family ─────────────────────────────────────────────────────────────
 

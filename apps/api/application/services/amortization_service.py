@@ -42,3 +42,17 @@ def monthly_breakdown(principal: Decimal, payment: Decimal, n_periods: int) -> d
     if capital < 0:
         interest, capital = payment, Decimal(0)
     return {"monthly_rate": rate, "interest": interest, "capital": capital}
+
+
+def advance_balance(principal: Decimal, payment: Decimal, n_periods: int, paid: int) -> Decimal:
+    """Outstanding balance after `paid` more installments, at the rate implied by the
+    current balance, installment amount and remaining number of installments."""
+    if paid <= 0:
+        return principal
+    if paid >= n_periods:
+        return Decimal(0)
+    rate = implied_monthly_rate(principal, payment, n_periods)
+    balance = principal
+    for _ in range(paid):
+        balance = balance * (1 + rate) - payment
+    return max(Decimal(0), balance.quantize(Decimal("1"), rounding=ROUND_HALF_UP))

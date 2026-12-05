@@ -9,6 +9,8 @@ from jwt import PyJWKClient
 from jwt import PyJWTError as JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from application.services.profile_service import google_avatar_from_jwt
+from domain.entities.user import User
 from infrastructure.database.connection import get_db
 from infrastructure.repositories.sql_user_repository import SQLUserRepository
 
@@ -28,6 +30,12 @@ _jwk_client: PyJWKClient | None = (
 )
 
 
+# Clock-skew tolerance for iat/exp/nbf. Supabase stamps iat with its own clock, so a server clock
+# running a few seconds behind would otherwise reject every freshly refreshed token as "not yet
+# valid" until it catches up (seen in production: VPS ~19s behind → intermittent 401s each hour).
+JWT_LEEWAY_SECONDS = 60
+
+
 def _decode_supabase_jwt(token: str) -> dict:
     if _jwk_client is None:
         raise JWTError("SUPABASE_URL not configured")
@@ -38,6 +46,7 @@ def _decode_supabase_jwt(token: str) -> dict:
         algorithms=["ES256"],
         audience="authenticated",
         issuer=f"{SUPABASE_URL}/auth/v1",
+        leeway=JWT_LEEWAY_SECONDS,
     )
 
 
@@ -70,12 +79,14 @@ async def _resolve_supabase_user(payload: dict, db: AsyncSession) -> UUID:
 
     user = await repo.get_by_supabase_user_id(supabase_uid)
     if user is not None:
+        await _sync_google_avatar(repo, user, payload)
         return user.id
 
     if email:
         user = await repo.get_by_email(email)
         if user is not None:
             user = await repo.link_supabase_user_id(user.id, supabase_uid)
+            await _sync_google_avatar(repo, user, payload)
             return user.id
 
     if not email:
@@ -87,7 +98,15 @@ async def _resolve_supabase_user(payload: dict, db: AsyncSession) -> UUID:
         full_name = user_metadata.get("full_name") or user_metadata.get("name")
 
     user = await repo.create_from_supabase(email=email, supabase_user_id=supabase_uid, full_name=full_name)
+    await _sync_google_avatar(repo, user, payload)
     return user.id
+
+
+async def _sync_google_avatar(repo: SQLUserRepository, user: User, payload: dict) -> None:
+    """Keep the user's Google photo URL current so members can show it; writes only when it changed."""
+    url = google_avatar_from_jwt(payload)
+    if url is not None and url != user.google_avatar_url:
+        await repo.update_google_avatar(user.id, url)
 
 
 async def get_current_user_id(

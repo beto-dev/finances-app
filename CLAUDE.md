@@ -49,7 +49,7 @@ apps/
 | Route | File | Description |
 |---|---|---|
 | `/api/health` | health.py | Health check |
-| `/api/auth/me` | auth.py | Current user's id/email/full_name — the only surviving route in this file; called by Núcleo's Familia pages. `register`/`login`/`google`/`google/callback` were deleted 2026-11-26 along with `apps/web` (the only thing that used them) |
+| `/api/auth/me` | auth.py | `GET`: current user's profile (id/email/full_name + avatar: `avatar_kind` emoji/google/null, `avatar_emoji`, `avatar_url`, `google_avatar_url`); `PATCH`: update display name + avatar (migration 0023; the Google photo URL is synced from the Supabase JWT's `user_metadata` in `supabase_middleware.py`). The only surviving route in this file; called by Núcleo's Familia pages. Family member responses carry the same name/avatar fields. `register`/`login`/`google`/`google/callback` were deleted 2026-11-26 along with `apps/web` (the only thing that used them) |
 | `/api/charges/*` | charges.py | Charges CRUD, bulk confirm/unshare, categories |
 | `/api/statements/*` | statements.py | Upload + parse bank statements |
 | `/api/families/*` | families.py | Family management |
@@ -80,7 +80,7 @@ apps/
 - **is_shared**: Whether a charge is visible to the whole family in the family view. Manual charges default to `is_shared=False`.
 - **Category**: AI-suggested or user-confirmed label. System categories include both expense categories (Alimentación, Transporte, etc.) and income categories (Remuneración, Abono, Transferencia recibida, Devolución / Reembolso — added in migration 0008).
 - **CategoryRule**: Persisted description→category mapping per family (auto-apply on future uploads). Pattern is extracted by stripping trailing noise tokens (IDs, numbers, codes) from the description — e.g. "UBER TRIP A1B2C" → "UBER TRIP". Matching uses PostgreSQL `ILIKE`.
-- **Credit (Crédito Bancario)**: A bank loan or credit being tracked manually. Fields: description, bank, cuota_monto, cuota_numero, cuota_total. Visible on the dashboard with progress and amount already paid.
+- **Credit (Crédito Bancario)**: A bank loan or credit being tracked manually. Fields: description, bank, cuota_monto, cuota_numero, cuota_total. Visible on the dashboard with progress and amount already paid. `cuota_numero`/`saldo_insoluto` advance automatically: the stored values are a baseline as of `cuota_numero_as_of` (migration 0022), and `GET /api/credits` adds every charge in the user's statements for exactly `cuota_monto` with "cuota" in its description dated after it (counted once per date, so re-uploads don't double-count). A manual edit to `cuota_numero` resets the baseline to today.
 
 ---
 

@@ -30,3 +30,11 @@ class UserRepository(ABC):
 
     @abstractmethod
     async def update_name(self, user_id: UUID, full_name: str | None) -> User: ...
+
+    @abstractmethod
+    async def update_profile(
+        self, user_id: UUID, full_name: str | None, avatar_kind: str | None, avatar_emoji: str | None
+    ) -> User: ...
+
+    @abstractmethod
+    async def update_google_avatar(self, user_id: UUID, google_avatar_url: str | None) -> User: ...
